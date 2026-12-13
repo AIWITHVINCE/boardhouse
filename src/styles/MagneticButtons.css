@@ -1,0 +1,24 @@
+button:not(:disabled) {
+  --magnetic-x: 0px;
+  --magnetic-y: 0px;
+  translate: var(--magnetic-x) var(--magnetic-y);
+  transition: translate 180ms cubic-bezier(.22, 1, .36, 1);
+  will-change: translate;
+}
+
+button:not(:disabled):hover {
+  filter: brightness(1.015);
+}
+
+button:disabled {
+  translate: none;
+  will-change: auto;
+}
+
+@media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
+  button:not(:disabled) {
+    translate: none;
+    transition: none;
+    will-change: auto;
+  }
+}

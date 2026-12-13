@@ -1,0 +1,102 @@
+name: boardly # This is the main docker-compose file for Boardly. It will run a Postgres database, run migrations, and then start the backend and frontend services.
+
+services: # Run this application 
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${BOARDLY_DB_NAME:-boardly}
+      POSTGRES_USER: ${BOARDLY_DB_USER:-boardly}
+      POSTGRES_PASSWORD: ${BOARDLY_DB_PASSWORD:?Set BOARDLY_DB_PASSWORD in your local environment or ignored .env file}
+    volumes:
+      - boardly-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [boardly-internal]
+
+  migrate:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    environment:
+      BOARDLY_ENV: ${BOARDLY_ENV:-development}
+      BOARDLY_DB_HOST: db
+      BOARDLY_DB_PORT: 5432
+      BOARDLY_DB_NAME: ${BOARDLY_DB_NAME:-boardly}
+      BOARDLY_DB_USER: ${BOARDLY_DB_USER:-boardly}
+      BOARDLY_DB_PASSWORD: ${BOARDLY_DB_PASSWORD:?Set BOARDLY_DB_PASSWORD in your local environment or ignored .env file}
+      BOARDLY_RATE_LIMIT_HMAC_KEY: ${BOARDLY_RATE_LIMIT_HMAC_KEY:?Set BOARDLY_RATE_LIMIT_HMAC_KEY to a local-only random value}
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [boardly-internal]
+
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    environment:
+      BOARDLY_ENV: ${BOARDLY_ENV:-development}
+      BOARDLY_CORS_ORIGINS: ${BOARDLY_CORS_ORIGINS:-http://localhost:8080}
+      BOARDLY_DB_HOST: db
+      BOARDLY_DB_PORT: 5432
+      BOARDLY_DB_NAME: ${BOARDLY_DB_NAME:-boardly}
+      BOARDLY_DB_USER: ${BOARDLY_DB_USER:-boardly}
+      BOARDLY_DB_PASSWORD: ${BOARDLY_DB_PASSWORD:?Set BOARDLY_DB_PASSWORD in your local environment or ignored .env file}
+      BOARDLY_RATE_LIMIT_HMAC_KEY: ${BOARDLY_RATE_LIMIT_HMAC_KEY:?Set BOARDLY_RATE_LIMIT_HMAC_KEY to a local-only random value}
+      BOARDLY_RESEND_API_KEY: ${BOARDLY_RESEND_API_KEY:-}
+      BOARDLY_EMAIL_FROM: ${BOARDLY_EMAIL_FROM:-}
+      BOARDLY_PUBLIC_APP_URL: ${BOARDLY_PUBLIC_APP_URL:-http://localhost:8080}
+    volumes:
+      - boardly-verification-documents:/app/private_verification_documents
+      - boardly-property-media:/app/private_property_media
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [boardly-internal]
+
+  verification-cleanup:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    environment:
+      BOARDLY_ENV: ${BOARDLY_ENV:-development}
+      BOARDLY_DB_HOST: db
+      BOARDLY_DB_PORT: 5432
+      BOARDLY_DB_NAME: ${BOARDLY_DB_NAME:-boardly}
+      BOARDLY_DB_USER: ${BOARDLY_DB_USER:-boardly}
+      BOARDLY_DB_PASSWORD: ${BOARDLY_DB_PASSWORD:?Set BOARDLY_DB_PASSWORD in your local environment or ignored .env file}
+      BOARDLY_RATE_LIMIT_HMAC_KEY: ${BOARDLY_RATE_LIMIT_HMAC_KEY:?Set BOARDLY_RATE_LIMIT_HMAC_KEY to a local-only random value}
+    command: ["sh", "-c", "while true; do python -m app.maintenance cleanup-verification-documents; sleep 900; done"]
+    volumes:
+      - boardly-verification-documents:/app/private_verification_documents
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [boardly-internal]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_BOARDLY_MODE: connected
+        VITE_API_BASE_URL: /
+    ports:
+      - "${BOARDLY_FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [boardly-internal]
+
+volumes:
+  boardly-postgres-data:
+  boardly-verification-documents:
+  boardly-property-media:
+
+networks:
+  boardly-internal:
+    driver: bridge

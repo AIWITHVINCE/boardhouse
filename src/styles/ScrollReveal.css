@@ -1,0 +1,27 @@
+.scroll-reveal {
+  opacity: 0;
+  translate: 0 22px;
+  transition: opacity 520ms ease, translate 520ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.scroll-reveal.scroll-reveal-from-top {
+  translate: 0 -22px;
+}
+
+.scroll-reveal.scroll-reveal-from-bottom {
+  translate: 0 22px;
+}
+
+.scroll-reveal.is-scroll-revealed {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .scroll-reveal.is-scroll-revealed {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}
